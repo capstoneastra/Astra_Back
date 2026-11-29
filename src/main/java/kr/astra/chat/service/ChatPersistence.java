@@ -2,6 +2,7 @@ package kr.astra.chat.service;
 
 import java.time.OffsetDateTime;
 import java.util.*;
+import kr.astra.aipipeline.entity.PipelineStatus;
 import kr.astra.chat.dto.ChatResponse;
 import kr.astra.chat.entity.*;
 import kr.astra.chat.repository.*;
@@ -76,9 +77,8 @@ public class ChatPersistence {
         ChatSession s = owned(user,id,true);
         if (s.getStatus() != ChatSessionStatus.ACTIVE) throw new BusinessException(ErrorCode.REQUEST_INVALID_STATUS);
         messages.findFirstBySessionIdOrderByIdDesc(id).ifPresent(last -> {
-            if (last.getRole() == ChatRole.USER && last.getMetadata() != null && "PENDING".equals(last.getMetadata().get("state"))) {
-                if (last.getCreatedAt().isAfter(OffsetDateTime.now().minusMinutes(3)))
-                    throw new BusinessException(ErrorCode.VERSION_CONFLICT,"이 상담의 응답을 생성 중입니다.",null);
+            if (pending(last)) {
+                if (generating(last)) throw new BusinessException(ErrorCode.VERSION_CONFLICT,"이 상담의 응답을 생성 중입니다.",null);
                 last.mark("FAILED");
             }
         });
@@ -123,6 +123,31 @@ public class ChatPersistence {
         sessions.recordActivity(sessionId, OffsetDateTime.now());
         return result;
     }
+    /**
+     * 상담 삭제: 세션과 메시지를 DB 에서 지움 (되돌릴 수 없음).
+     * 이 상담으로 만든 시험조건·끝난 자동 추진 기록은 매칭·의뢰에 쓰이므로 남기고 상담 연결(chat_session_id)만 끊음
+     */
+    @Transactional
+    public void delete(CurrentUser user, Long id) {
+        ChatSession s = owned(user,id,true);
+        messages.findFirstBySessionIdOrderByIdDesc(id).ifPresent(last -> {
+            if (pending(last) && generating(last)) throw new BusinessException(ErrorCode.VERSION_CONFLICT,
+                    "이 상담의 응답을 생성 중입니다. 잠시 후 다시 시도해 주세요.",null);
+        });
+        if (sessions.hasPipelineRunIn(id,List.of(PipelineStatus.PENDING,PipelineStatus.RUNNING,PipelineStatus.WAITING_USER)))
+            throw new BusinessException(ErrorCode.REQUEST_INVALID_STATUS,
+                    "이 상담으로 진행 중인 AI 자동 추진이 있습니다. 먼저 중단해 주세요.",null);
+        sessions.detachRequirements(id);
+        sessions.detachPipelineRuns(id);
+        messages.deleteBySessionId(id);
+        sessions.delete(s);
+        sessions.flush();
+    }
+    private static boolean pending(ChatMessage m) {
+        return m.getRole() == ChatRole.USER && m.getMetadata() != null && "PENDING".equals(m.getMetadata().get("state"));
+    }
+    /** PENDING 이 3분 넘게 남아 있으면 서버가 응답 도중 멈춘 것으로 보고 생성 중이 아니라고 판단 */
+    private static boolean generating(ChatMessage m) { return m.getCreatedAt().isAfter(OffsetDateTime.now().minusMinutes(3)); }
     public Long ownerId(CurrentUser user,Long id) { return owned(user,id,false).getUserId(); }
     private ChatSession owned(CurrentUser user,Long id,boolean lock) {
         AccessGuard.requireLogin(user);

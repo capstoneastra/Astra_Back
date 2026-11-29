@@ -64,6 +64,13 @@ class ChatControllerTest {
         var result=mvc.perform(asyncDispatch(started)).andReturn();
         assertThat(result.getResponse().getContentAsString()).contains("event:error","AI_UPSTREAM_ERROR").doesNotContain("event:done");
     }
+    @Test void deleteReturnsEnvelopeWithNullDataAndPropagatesErrors() throws Exception {
+        mvc.perform(delete("/chat/sessions/5")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true)).andExpect(jsonPath("$.data").doesNotExist());
+        verify(persistence).delete(user,5L);
+        doThrow(new BusinessException(ErrorCode.FORBIDDEN)).when(persistence).delete(user,6L);
+        mvc.perform(delete("/chat/sessions/6")).andExpect(status().isForbidden());
+    }
     @Test void forbiddenResourceReturnsHttp403BeforeSseStarts() throws Exception {
         when(persistence.ownerId(user,5L)).thenThrow(new BusinessException(ErrorCode.FORBIDDEN));
         mvc.perform(post("/chat/sessions/5/messages").contentType(MediaType.APPLICATION_JSON).accept(MediaType.TEXT_EVENT_STREAM)
