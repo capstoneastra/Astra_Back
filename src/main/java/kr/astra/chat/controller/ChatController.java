@@ -37,6 +37,12 @@ public class ChatController {
     public ApiResponse<PageResponse<ChatResponse.Session>> list(@AuthenticationPrincipal CurrentUser user, Pageable page) {
         return ApiResponse.ok(persistence.list(user,page));
     }
+    /** 상담 삭제 (세션 + 메시지). 이 상담으로 만든 시험조건은 남음 */
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@AuthenticationPrincipal CurrentUser user, @PathVariable Long id) {
+        persistence.delete(user,id);
+        return ApiResponse.ok();
+    }
     @GetMapping("/{id}/messages")
     public ApiResponse<PageResponse<ChatResponse.Message>> messages(@AuthenticationPrincipal CurrentUser user,
             @PathVariable Long id, Pageable page) { return ApiResponse.ok(persistence.messages(user,id,page)); }
