@@ -2,13 +2,13 @@
 
 > 장비 이름을 몰라도, 시험 조건만으로 맞는 시험장비를 찾고 의뢰까지 끝내는 플랫폼
 >
-> AI 디자인 캡스톤 7조 · 백엔드 저장소
->
-> 프로젝트 기간: 2026/11/7 ~
->
-> 백엔드: 윤준수 (BE-A 플랫폼 기반) · 허영재 (BE-B 의뢰 워크플로우) · 주현욱 (BE-C AI)
->
-> 프론트엔드: 연지 · 홍인 (별도 저장소)
+> AI 디자인 캡스톤 7조 · 백엔드 저장소 ([프론트엔드 저장소](https://github.com/capstoneastra/Astra_Front))
+
+| 항목 | 내용 |
+|---|---|
+| 프로젝트 기간 | 2026.11.07 ~ 진행 중 |
+| 백엔드 | 윤준수 (BE-A 플랫폼 기반) · 허영재 (BE-B 의뢰 워크플로우) · 주현욱 (BE-C AI) |
+| 프론트엔드 | 윤준수 · 주현욱 · 이연지 · 김홍인 ([Astra_Front](https://github.com/capstoneastra/Astra_Front)) |
 
 ## 목차
 1. [프로젝트 방향](#1-프로젝트-방향)
@@ -134,7 +134,7 @@ flowchart LR
 
 ### 프론트엔드 담당자
 
-프론트엔드는 **연지**, **홍인**이 맡고 별도 저장소에서 개발합니다. 백엔드 API는 Swagger UI와 [`docs/api-spec.md`](docs/api-spec.md)를 기준으로 연동하고, API가 완성되기 전에는 명세의 예시 응답으로 목서버(MSW)를 만들어 먼저 개발합니다.
+프론트엔드는 **윤준수**, **주현욱**, **이연지**, **김홍인**이 맡고 [별도 저장소(Astra_Front)](https://github.com/capstoneastra/Astra_Front)에서 개발합니다. 백엔드 API는 Swagger UI와 [`docs/api-spec.md`](docs/api-spec.md)를 기준으로 연동하고, API가 완성되기 전에는 명세의 예시 응답으로 목서버(MSW)를 만들어 먼저 개발합니다.
 
 ### 기능별 담당
 
@@ -157,7 +157,7 @@ flowchart LR
 | 15 | 가상 시뮬레이션 (시연용) | `simulation` | BE-B |
 | - | 회원가입·로그인·권한, 관리자 승인, 기관 장비 관리 | `auth`, `user`, `organization`, `admin`, `equipment` | BE-A |
 
-API 92개의 상세 명세와 우선순위(P0 시연 필수 / P1 / P2)는 [`docs/api-spec.md`](docs/api-spec.md), 담당자별 할 일은 [`docs/team-guide.md`](docs/team-guide.md) 5번에 있습니다.
+API 상세 명세와 우선순위(P0 시연 필수 / P1 / P2)는 [`docs/api-spec.md`](docs/api-spec.md), 담당자별 할 일은 [`docs/team-guide.md`](docs/team-guide.md) 5번에 있습니다.
 
 ---
 
@@ -798,7 +798,7 @@ stateDiagram-v2
 | DB | PostgreSQL 16, Flyway, Spring Data JPA |
 | 보안 | Spring Security 7, JWT (jjwt 0.13.0) |
 | API 문서 | springdoc-openapi 3.2.0 (Swagger UI) |
-| AI | Anthropic Java SDK 3.6.0 (`claude-opus-5-5`) |
+| AI | Google Gemini(기본, 과부하·한도 초과 시 다음 모델로 전환) + Anthropic Claude(`claude-opus-5-5`, Anthropic Java SDK 3.6.0, Gemini가 모두 막히면 대체). `AI_PROVIDER`로 선택 |
 | 테스트 | JUnit 5, Testcontainers (PostgreSQL 16) |
 | CI | GitHub Actions (PR·`main` 푸시마다 빌드 + 테스트) |
 
@@ -815,7 +815,7 @@ cp .env.example .env        # 필요한 값 채우기 (DB 는 기본값 그대�
 ./gradlew bootRun           # Windows: gradlew.bat bootRun
 ```
 
-- `bootRun`을 하면 `compose.yaml`의 PostgreSQL 16이 자동으로 뜨고, Flyway가 `V1__init.sql`(테이블), `V2__seed.sql`(초기 데이터), `V3__demo_accounts.sql`(시연 계정), `V4__email_verifications.sql`(가입 이메일 인증), `V5__fill_institution_region.sql`(지역이 비어 있던 기관·장비 31대에 '진주' 채움), `V6__equipment_integrity_and_availability.sql`(사양 사전·기준 단위·가용성·정비·공인·운용·보안), `V7__university_org_type.sql`(조직 유형에 대학 추가), `V8__mock_organizations_and_equipment.sql`(가상 조직·시연 장비 268대·시연 계정 2개), `V9`(시연 계정 비밀번호), `V10`·`V11`(회원·예약 동시 수정 방지 version), `V12`(국가연구자번호), `V13`(추가 정보 요청 종류), `V14`(예상 이용료), `V15`(시험 결과·성적서), `V16`(첨부파일 종류: 일반 / 성적서)을 적용합니다.
+- `bootRun`을 하면 `compose.yaml`의 PostgreSQL 16이 자동으로 뜨고, Flyway가 `src/main/resources/db/migration`의 **V1~V23**을 순서대로 적용합니다. V1 테이블, V2 초기 데이터, V3·V18 시연 계정, V4 가입 이메일 인증, V8 가상 조직·시연 장비 268대, V15·V16 시험 결과·성적서, V19 비밀번호 재설정 등 기능이 추가될 때마다 새 파일로 쌓았습니다.
 - 첨부파일·성적서 파일은 서버 디스크 `astra.storage.dir`(기본 `./data/uploads`, git 제외)에 저장합니다. 시연 서버(`compose.prod.yaml`)는 `astra-prod-uploads` 볼륨에 저장해 재배포해도 남습니다.
 - Swagger UI: http://localhost:8080/swagger-ui.html
 - 헬스체크: http://localhost:8080/actuator/health
@@ -933,7 +933,7 @@ public ApiResponse<RequestDetail> detail(@AuthenticationPrincipal CurrentUser us
 
 ### 현재 상태
 - ✅ 프로젝트 뼈대, 공통 모듈, DB 스키마·초기 데이터, 테스트, CI
-- ⏳ 각 도메인의 Entity·API 구현 (담당자별 진행, [`docs/team-guide.md`](docs/team-guide.md) 주차별 계획 참고)
+- ✅ 각 도메인의 Entity·API 구현 (BE-A·BE-B·BE-C, 컨트롤러 엔드포인트 109개)
 - ✅ 회원가입·로그인·JWT 인증·권한 체크(`AccessGuard`)·시연 계정 (BE-A). `/auth/**` 외 API는 로그인 필요
 - ✅ 가입 이메일 인증(6자리 코드) + 기업·기관 모두 관리자 승인 후 이용, 관리자 회원 목록·승인·거절 (BE-A)
 - ✅ 장비 목록·검색·상세, 시험유형 목록·시험 정보 안내, 기관 목록·상세, 매칭용 `EquipmentQueryService` 구현 (BE-A)
@@ -943,6 +943,8 @@ public ApiResponse<RequestDetail> detail(@AuthenticationPrincipal CurrentUser us
 - ✅ CORS 설정 (프론트 주소는 `CORS_ALLOWED_ORIGINS`, 기본 `http://localhost:5173`) (BE-A)
 - ✅ Dockerfile·운영용 compose(`compose.prod.yaml`)·운영 설정, 시연 시나리오 점검표(`docs/demo-scenario.md`) (BE-A). 로컬에서 운영 구성 실행 확인
 - ✅ 기업·기관·대학 간 장비 공유로 확장: 대학 유형, 조직 소속 기준 권한, 기업 장비 등록, 기관·대학의 의뢰, 자기 조직 장비 의뢰 차단, 보낸/받은 의뢰·의뢰자/보유 조직 대시보드 전환, 가상 조직·실제 모델 시연 장비 268대 (V7·V8)
+- ✅ AI 상담(시험 조건 정리)·조건 분석·장비 매칭·의뢰서 초안·AI 자동 추진, 이전 상담 목록·삭제, 장비 사양서를 AI가 읽어 등록 칸을 채우는 기능 (BE-C). Gemini 과부하 시 다음 모델·Claude로 넘기고 메시지당 25초 안에 응답
+- ✅ 이메일(아이디) 찾기·비밀번호 재설정 (V19)
 - ⏳ 배포(VM), 통합 테스트(BE-B·BE-C 단계 연결) (6주차)
 
 ---
