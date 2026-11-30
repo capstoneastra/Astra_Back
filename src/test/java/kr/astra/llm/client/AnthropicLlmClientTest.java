@@ -83,6 +83,27 @@ class AnthropicLlmClientTest {
         body=stream(false);
         assertThatThrownBy(() -> client.stream(request(),t -> {})).isInstanceOf(BusinessException.class);
     }
+    @Test void pdfAttachmentIsSentAsDocumentBlockBeforeTheText() {
+        body=message("\"end_turn\"","[{\"type\":\"text\",\"text\":\"ok\"}]");
+        byte[] pdf="%PDF-1.4 spec".getBytes(StandardCharsets.UTF_8);
+        client.complete(new LlmClient.Request("system","input",null,"low",
+                List.of(new LlmClient.Attachment(LlmClient.Attachment.PDF,pdf)),null));
+        String sent=request.get();
+        assertThat(sent).contains("\"type\":\"document\"","\"media_type\":\"application/pdf\"",
+                "\"data\":\""+Base64.getEncoder().encodeToString(pdf)+"\"");
+        assertThat(sent.indexOf("\"type\":\"document\"")).isLessThan(sent.indexOf("\"text\":\"input\""));
+    }
+    @Test void noAttachmentKeepsThePlainStringMessage() {
+        body=message("\"end_turn\"","[{\"type\":\"text\",\"text\":\"ok\"}]");
+        client.complete(request());
+        assertThat(request.get()).contains("\"content\":\"input\"").doesNotContain("document");
+    }
+    @Test void requestModelTimeoutOverridesTheClientDefault() {
+        client.close(); client=client(Duration.ofMillis(50));
+        delay=300; body=message("\"end_turn\"","[{\"type\":\"text\",\"text\":\"late but allowed\"}]");
+        var slowButAllowed=new LlmClient.Request("system","input",null,"low",List.of(),Duration.ofSeconds(3));
+        assertThat(client.complete(slowButAllowed).text()).isEqualTo("late but allowed");
+    }
     @Test void timeoutDoesNotBecomeSuccess() {
         client.close(); client=client(Duration.ofMillis(50));
         delay=300; body=message("\"end_turn\"","[{\"type\":\"text\",\"text\":\"late\"}]");

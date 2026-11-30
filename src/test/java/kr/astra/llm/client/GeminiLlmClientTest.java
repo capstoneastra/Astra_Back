@@ -265,6 +265,27 @@ class GeminiLlmClientTest {
         } finally { worker.interrupt(); worker.join(2000); }
     }
 
+    @Test void pdfAttachmentIsSentAsInlineDataBeforeTheText() {
+        byte[] pdf = "%PDF-1.4 spec".getBytes(StandardCharsets.UTF_8);
+        client.complete(new LlmClient.Request("system", "input", null, "low",
+                List.of(new LlmClient.Attachment(LlmClient.Attachment.PDF, pdf)), null));
+        var parts = json.parse(request.get()).path("contents").get(0).path("parts");
+        assertThat(parts.size()).isEqualTo(2);
+        assertThat(parts.get(0).path("inlineData").path("mimeType").asString()).isEqualTo("application/pdf");
+        assertThat(parts.get(0).path("inlineData").path("data").asString()).isEqualTo(Base64.getEncoder().encodeToString(pdf));
+        assertThat(parts.get(1).path("text").asString()).isEqualTo("input");
+    }
+
+    @Test void requestModelTimeoutOverridesTheShortDefaultOnlyForThatRequest() {
+        client.close(); client = failover(Duration.ofMillis(1200), null, "slow-model");
+        slowModel = "slow-model"; // 3초 뒤 응답
+        assertFailure(() -> client.complete(input()));
+        var slowButAllowed = new LlmClient.Request("system", "input", null, "low", List.of(), Duration.ofSeconds(8));
+        assertThat(client.complete(slowButAllowed).text()).isEqualTo("정상 응답");
+        // 바깥 마감이 더 짧으면 그 마감을 넘지 않음
+        assertFailure(() -> LlmDeadline.within(Duration.ofMillis(1500), () -> client.complete(slowButAllowed)));
+    }
+
     private void assertFailure(Runnable action) {
         assertThatThrownBy(action::run).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.AI_UPSTREAM_ERROR));

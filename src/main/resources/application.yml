@@ -125,3 +125,10 @@ astra:
     # 상담 메시지 하나의 AI 전체 마감(초)과 그중 조건 추출 몫. 넘으면 AI_UPSTREAM_ERROR(502)
     chat-timeout-seconds: ${AI_CHAT_TIMEOUT_SECONDS:25}
     chat-extraction-seconds: ${AI_CHAT_EXTRACTION_SECONDS:10}
+    # 장비 사양서 AI 읽기 (POST /equipment/spec-extractions). 문서는 오래 걸려 모델당 대기 시간을 따로 둠
+    spec-extraction:
+      max-file-mb: ${AI_SPEC_MAX_FILE_MB:10}          # 파일 크기 상한 (multipart 상한 20MB 이하로)
+      max-pdf-pages: ${AI_SPEC_MAX_PDF_PAGES:100}     # 쪽수를 확인할 수 있는 PDF 만 검사
+      model-timeout-seconds: ${AI_SPEC_MODEL_TIMEOUT_SECONDS:60}  # 모델 하나당
+      timeout-seconds: ${AI_SPEC_TIMEOUT_SECONDS:90}  # 요청 하나 전체 (다음 모델·Claude 대체 포함)
+      per-user-per-minute: ${AI_SPEC_PER_USER_PER_MINUTE:5}

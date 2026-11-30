@@ -103,7 +103,7 @@ public class GeminiLlmClient implements LlmClient {
         } else if (fallback == null) {
             throw new BusinessException(ErrorCode.AI_UPSTREAM_ERROR, "Gemini API 키가 설정되지 않았습니다.", null);
         }
-        Duration budget = LlmDeadline.remaining(timeout);
+        Duration budget = LlmDeadline.remaining(modelTimeout(request));
         if (budget.toMillis() < MIN_ATTEMPT_MILLIS) throw expired(total, total, started);
         try {
             Reply reply = LlmDeadline.within(budget,
@@ -120,7 +120,7 @@ public class GeminiLlmClient implements LlmClient {
     private Reply tryModels(Request request, Consumer<String> sink, AtomicBoolean emitted, long started, int total) {
         for (int i = 0; i < models.size(); i++) {
             String model = models.get(i);
-            Duration budget = LlmDeadline.remaining(timeout);
+            Duration budget = LlmDeadline.remaining(modelTimeout(request));
             if (budget.toMillis() < MIN_ATTEMPT_MILLIS) throw expired(i + 1, total, started);
             try {
                 Reply reply = attempt(model, request, sink, budget);
@@ -136,6 +136,11 @@ public class GeminiLlmClient implements LlmClient {
             throw failure();
         }
         return null;
+    }
+
+    /** 요청이 따로 정하지 않았으면 설정의 모델당 대기 시간 (문서 추출처럼 오래 걸리는 요청만 늘림) */
+    private Duration modelTimeout(Request request) {
+        return request.modelTimeout() == null ? timeout : request.modelTimeout();
     }
 
     private BusinessException expired(int attempt, int total, long started) {
@@ -244,8 +249,14 @@ public class GeminiLlmClient implements LlmClient {
             config.put("responseMimeType", "application/json");
             config.put("responseJsonSchema", request.schema());
         }
+        // 첨부 파일은 글 앞에 inlineData(base64)로 넣음. 첨부가 없으면 기존과 같은 글 하나
+        List<Object> parts = new ArrayList<>();
+        for (Attachment file : request.attachments())
+            parts.add(Map.of("inlineData", Map.of("mimeType", file.mimeType(),
+                    "data", Base64.getEncoder().encodeToString(file.data()))));
+        parts.add(Map.of("text", request.input()));
         return json.write(Map.of("systemInstruction", Map.of("parts", List.of(Map.of("text", request.system()))),
-                "contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", request.input())))),
+                "contents", List.of(Map.of("role", "user", "parts", parts)),
                 "generationConfig", config));
     }
 
