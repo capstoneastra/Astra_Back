@@ -5,6 +5,9 @@ import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.anthropic.core.JsonValue;
 import com.anthropic.models.messages.*;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
 import java.util.concurrent.atomic.*;
 import java.util.function.Consumer;
 import kr.astra.global.exception.*;
@@ -45,7 +48,7 @@ public class AnthropicLlmClient implements LlmClient {
 
     private Reply doComplete(Request request) {
         try {
-            Message message = requiredClient().messages().create(params(request), options());
+            Message message = requiredClient().messages().create(params(request), options(request));
             if (!message.stopReason().filter(StopReason.END_TURN::equals).isPresent()) throw failure();
             String text = message.content().stream().flatMap(b -> b.text().stream())
                     .map(TextBlock::text).collect(java.util.stream.Collectors.joining());
@@ -66,7 +69,7 @@ public class AnthropicLlmClient implements LlmClient {
         AtomicReference<String> actualModel = new AtomicReference<>(model);
         AtomicLong input = new AtomicLong();
         AtomicLong output = new AtomicLong();
-        try (var stream = requiredClient().messages().createStreaming(params(request), options())) {
+        try (var stream = requiredClient().messages().createStreaming(params(request), options(request))) {
             stream.stream().forEach(event -> {
                 if (Thread.currentThread().isInterrupted()) throw failure();
                 event.messageStart().ifPresent(s -> {
@@ -97,15 +100,28 @@ public class AnthropicLlmClient implements LlmClient {
             request.schema().forEach((key, value) -> schema.putAdditionalProperty(key, JsonValue.from(value)));
             output.format(JsonOutputFormat.builder().schema(schema.build()).build());
         }
-        return MessageCreateParams.builder().model(model).maxTokens(4096)
-                .system(request.system()).addUserMessage(request.input()).outputConfig(output.build())
+        var builder = MessageCreateParams.builder().model(model).maxTokens(4096).system(request.system());
+        if (request.attachments().isEmpty()) builder.addUserMessage(request.input());
+        else {
+            // PDF 는 document 블록(base64)으로 글 앞에 넣음
+            List<ContentBlockParam> blocks = new ArrayList<>();
+            for (LlmClient.Attachment file : request.attachments())
+                blocks.add(ContentBlockParam.ofDocument(DocumentBlockParam.builder()
+                        .base64Source(Base64.getEncoder().encodeToString(file.data())).build()));
+            blocks.add(ContentBlockParam.ofText(request.input()));
+            builder.addUserMessageOfContentBlockParams(blocks);
+        }
+        return builder.outputConfig(output.build())
                 .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
                 .putAdditionalBodyProperty("fallbacks", JsonValue.from("default")).build();
     }
-    /** 기본 45초, 상담처럼 전체 마감(LlmDeadline)이 있으면 남은 시간까지만 기다림 */
-    private com.anthropic.core.RequestOptions options() {
-        if (!LlmDeadline.active()) return com.anthropic.core.RequestOptions.none();
-        Duration budget = LlmDeadline.remaining(TIMEOUT);
+    /**
+     * 기본 45초, 상담처럼 전체 마감(LlmDeadline)이 있으면 남은 시간까지만 기다림.
+     * 요청이 modelTimeout 을 정했으면(문서 추출) 45초 대신 그 시간
+     */
+    private com.anthropic.core.RequestOptions options(Request request) {
+        if (!LlmDeadline.active() && request.modelTimeout() == null) return com.anthropic.core.RequestOptions.none();
+        Duration budget = LlmDeadline.remaining(request.modelTimeout() == null ? TIMEOUT : request.modelTimeout());
         if (budget.toMillis() < 1000) throw failure();
         return com.anthropic.core.RequestOptions.builder().timeout(budget).build();
     }
