@@ -54,6 +54,9 @@ class DatabaseSchemaTest {
         assertThat(count("equipment WHERE external_id LIKE 'ASTRA-CAND-%'")).isEqualTo(71);
         assertThat(count("equipment WHERE external_id LIKE 'ASTRA-DEMO-%'")).isEqualTo(268);
         assertThat(count("equipment WHERE external_id LIKE 'ASTRA-DEMO-%' AND NOT is_mock")).isZero();
+        // V24: 시연 장비는 가용 상태가 모두 채워짐 (공개 목록 ASTRA-CAND 는 UNKNOWN 유지)
+        assertThat(count("equipment WHERE external_id LIKE 'ASTRA-DEMO-%' AND availability = 'UNKNOWN'")).isZero();
+        assertThat(count("equipment WHERE external_id = 'ASTRA-CAND-0048' AND availability = 'UNKNOWN'")).isEqualTo(1);
         assertThat(count("equipment_specs")).isEqualTo(838);
         assertThat(count("test_types")).isEqualTo(20); // V22 에서 가공·적층·성형열처리·초음파·질량특성 5개 추가
         assertThat(count("test_condition_rules")).isEqualTo(64); // 15개 유형에 선택 공인 요구 조건 추가, V22 규칙 17개

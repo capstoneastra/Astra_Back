@@ -29,6 +29,31 @@ API 형식은 [`api-spec.md`](api-spec.md), 담당·일정은 [`team-guide.md`](
 | 17 | AI 상담: Gemini 붐빌 때 다음 모델·Claude 로 넘기기, 메시지당 25초 마감 (BE-C 코드), 2026-11-27 | ✅ | `9ae5d14` |
 | 18 | 시험유형 없던 장비 50대 정리(V22), 매칭 판정 한글 이름·이유(V21), DB 점검 SQL, 2026-11-27 | ✅ | `531812e`, 시연 서버 배포 |
 | 19 | 시연 서버 DB 점검 결과 반영: 이용료 빈 장비 '협의'(V23·등록 기본값), 시연 기업 지역, 2026-11-27 | ✅ | 커밋 전 |
+| 20 | 장비 찾기 '일정 제한' 필터 400 오류·'확인 필요' 쏠림: FE 가용 상태 값을 BE 와 맞춤, 시연 장비 빈 상태 채움(V24), 2026-12-01 | ✅ | 커밋 전 |
+
+## 2026-12-01 · 20번: 장비 찾기 가용 상태 정리 (FE + BE)
+
+**문제 1**: 장비 찾기에서 가용 상태 '일정 제한'을 고르면 목록을 못 불러옴
+- FE(`Astra_Front`) 가 `?availability=LIMITED` 를 보냄. BE `Availability` 에는 `LIMITED` 가 없음(`AVAILABLE·BUSY·MAINTENANCE·UNAVAILABLE·UNKNOWN`) → 형식 오류 400
+- `LIMITED` 는 FE 전면 개선 커밋(`d5ec66d`, 11-25)에서 들어와 검색·비교·보유 장비 관리·대시보드 4곳에 쓰임
+
+**문제 2**: 시드 장비 339대 중 약 136대가 상태 '확인 필요'로 보임
+- FE 상태 칸이 `AVAILABLE·LIMITED·MAINTENANCE` 에만 이름을 붙이고 나머지는 전부 '확인 필요' → `BUSY`(약 33)·`UNAVAILABLE`(약 5)도 '확인 필요'
+- 데이터: `UNKNOWN` 약 98대 = 공개 장비 목록(ASTRA-CAND, V2) 67 + 시연 장비(ASTRA-DEMO, V8) 31
+
+**FE 수정** (`Astra_Front`, main)
+- `EquipmentSearch.tsx`: 상태 이름표를 BE 값 5개로 (`BUSY` 사용 중 · 일정 협의, `UNAVAILABLE` 이용 불가, `UNKNOWN` 정보 없음 · 기관 문의). 필터 선택지도 같은 표에서 만들어져 400 이 안 남
+- `EquipmentCompare.tsx`·`EquipmentManager.tsx`(상태 탭 '일정 제한' → '사용 중')·`dashboard/OpsStats.tsx`: `LIMITED` 제거, `BUSY` 로
+- `npm run build` 통과. `eslint` 의 `EquipmentSearch.tsx` `setPrompt`(set-state-in-effect) 1건은 이번 변경 전부터 있던 것
+
+**BE 수정**
+- V24: `ASTRA-DEMO` 중 `UNKNOWN`·담당자 미지정 31대에 시연 상태 (external_id 끝자리 0·5 → BUSY, 7 → MAINTENANCE, 나머지 AVAILABLE), `availability_note` 에 DEMO 표시
+- `ASTRA-CAND`(공개 목록, 시연 진동시험기 48 포함)는 실제 상태를 모르므로 `UNKNOWN` 유지 → FE 에서 '정보 없음 · 기관 문의'로 보임
+- `DatabaseSchemaTest`: 시연 장비 UNKNOWN 0개, 48번은 UNKNOWN 유지 확인
+
+**확인**: `DatabaseSchemaTest` 11·`EquipmentApiTest` 24·`EquipmentManageTest` 16 모두 통과 (Testcontainers PostgreSQL, Flyway V1~V24). 시연 서버는 `git pull` → `up -d --build` 하면 V24 자동 적용. FE 는 `Astra_Front` main 에 push 하면 Vercel 배포
+
+---
 
 **지금 남은 것** (2026-11-20 기준)
 - FE 공지(11번): 기관·대학 가입에 `researcherNo` 필수, 의뢰서 `actualUser`·`accounting` 제출 필수, 추가 정보 요청(`kind`), 예상 이용료·결과 등록 화면, 매칭 결과 `accessScope` 배지, 완료 전 결과 등록
