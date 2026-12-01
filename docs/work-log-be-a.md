@@ -29,6 +29,65 @@ API 형식은 [`api-spec.md`](api-spec.md), 담당·일정은 [`team-guide.md`](
 | 17 | AI 상담: Gemini 붐빌 때 다음 모델·Claude 로 넘기기, 메시지당 25초 마감 (BE-C 코드), 2026-11-27 | ✅ | `9ae5d14` |
 | 18 | 시험유형 없던 장비 50대 정리(V22), 매칭 판정 한글 이름·이유(V21), DB 점검 SQL, 2026-11-27 | ✅ | `531812e`, 시연 서버 배포 |
 | 19 | 시연 서버 DB 점검 결과 반영: 이용료 빈 장비 '협의'(V23·등록 기본값), 시연 기업 지역, 2026-11-27 | ✅ | 커밋 전 |
+| 20 | 장비 찾기 '일정 제한' 필터 400 오류·'확인 필요' 쏠림: FE 가용 상태 값을 BE 와 맞춤, 시연 장비 빈 상태 채움(V24), 2026-12-01 | ✅ | 커밋 전 |
+| 21 | FE 받은 의뢰 목록: 열 간격 고르게, 신청 기업 '—'·희망 시험일 '협의'만 보이던 문제 (목록 응답 칸 이름 불일치), 2026-12-01 | ✅ | 커밋 전 |
+| 22 | 코드 검토 반영: V24 점검 중 제외, 장비 PATCH 이용료 단위·상태 메모 보존, 시연 장비 캘린더, 예약 조회 366일 기준, FE 가용 상태 이름표 한 곳으로, 2026-12-01 | ✅ | 커밋 전 |
+
+## 2026-12-01 · 22번: 코드 검토 반영 (BE + FE)
+
+`/code-review` 로 BE `src/main/java` 전체, FE 최근 커밋을 검토. 후보 중 확인한 것만 고침
+
+**BE**
+- V24 (아직 main·서버 반영 전이라 수정): 끝자리 7 → MAINTENANCE 를 뺌. 점검 중·이용 불가 장비는 `requireReservable` 이 예약 제안·확정을 막아, 늘해랑대 진동시험기(DEMO-0057) 등 시연 의뢰가 일정 협의에서 멈출 수 있었음. 이제 0·5 → BUSY, 나머지 AVAILABLE. **로컬 DB 에 옛 V24 가 이미 적용됐다면 체크섬 오류 → `flyway repair` 또는 로컬 DB 초기화**
+- `Equipment.apply`: 이용료 문구·금액이 없을 때 '협의' 기본값을 단위도 없을 때만 넣음 (이름만 바꾸는 PATCH 가 HOUR 단위를 NEGOTIABLE 로 바꾸고 부가세를 지우던 문제)
+- `Equipment.updateUsage`: 상태만 바꾸고 메모를 안 보내면 기존 메모 유지 (null 로 지워지던 문제). 지우려면 빈 문자열
+- `EquipmentScheduleService.availability`: 시연 장비(is_mock)는 담당자 확인 기록이 없어도 캘린더 구간을 목록과 같은 상태로 (AVAILABLE 이 UNKNOWN 으로 바뀌어 '확인 필요'로 보이던 문제). `needsConfirmation` 값은 그대로 내려 안내 유지
+- `ReservationService.busy`: 마지막 날까지 포함 조회인데 `> 366` 이라 367일까지 허용 → `>= 366` (캘린더 `EquipmentScheduleServiceTest` 기준과 같게). 검토는 반대로 고치라 했으나 캘린더 쪽이 의도(테스트명 '마지막날을 포함하고 총 366일')
+- `EquipmentFeeDefaultTest` 에 두 경우 추가
+
+**FE** (`Astra_Front`)
+- `domain/constants.ts` 에 `availabilityInfo`(label·short·tone)·`availabilityOptions`·`availabilityCode` 추가. 검색·비교·보유 장비 관리·대시보드 상태 차트·장비 상세·수정·등록 창이 모두 이 표를 씀 (같은 상태가 '제공 중단'/'이용 불가', '정비 중'/'점검 중', 상세 창에 'BUSY' 영문 그대로 등 제각각이던 것)
+- 장비 찾기: 브라우저 기록에 저장된 예전 필터(LIMITED)는 버리고 시작 (400 방지). 문장 검색 필터와 행 표시가 같은 순서로 상태를 읽음
+- 보유 장비 관리: 상태 탭에 이용 불가·정보 없음 추가 (탭 합 = 전체)
+- 대시보드 상태 차트: `usage.availability` 도 읽음, BUSY 색 amber
+- `RequestSummary.revision` 을 선택 값으로 (목록 응답에는 없음), `RequestDetail` 은 필수 유지
+- 남김: `AdminInsights` 의 목록 기반 수요 계산 보조 경로(목록에 시험유형이 없어 늘 빔, 서버 요약이 있으면 안 씀), 정비·이용 불가로 막힐 때도 `RESERVATION_OVERLAP` 오류 코드를 쓰는 문제(오류 코드 추가는 FE 메시지와 같이 바꿔야 함), BUSY 장비 캘린더 전체가 사용 중으로 보이는 문제
+
+**확인**: FE `npm run build` 통과 (eslint 는 기존 `EquipmentSearch` setPrompt 1건만). BE 전체 391개 중 실패 3개 (`AuthFlowTest` 1·`RequestHardeningTest` 2) — 18번에 적은 대로 로컬 `.env` 의 `ASTRA_RULES_STRICT=false` 때문이고 이번 변경과 무관. 나머지 모두 통과
+
+---
+
+## 2026-12-01 · 21번: 받은 의뢰 목록 표 (FE)
+
+- **간격**: `requests.css` 받은 의뢰 표가 `의뢰 1fr + 나머지 고정폭`이라 넓은 화면에서 의뢰 열만 늘어나고 나머지가 오른쪽에 몰림 → `2fr / 1.3fr / .9fr ×2 / 1.2fr` 비율로 나눔 (최소 폭은 그대로)
+- **신청 기업 '—'**: 목록 응답(`Summary`)은 `companyName`·`desiredStartDate` 를 맨 위에 주는데 FE 는 `revision.content.applicant.companyName`·`revision.content.schedule.desiredStartDate` 에서 읽음 (목록에는 revision 없음) → 항상 '—'·'협의'. `RequestSummary` 타입에 세 칸 추가, `ReservationCheck`(표·검색)·`Home`(일정 보드 상대 기관)에서 맨 위 값을 먼저 읽게 함
+- BE 는 `RequestViews.summary` 에서 `companyName` 을 신청 조직 이름으로 채움 (변경 없음). `npm run build` 통과
+
+---
+
+## 2026-12-01 · 20번: 장비 찾기 가용 상태 정리 (FE + BE)
+
+**문제 1**: 장비 찾기에서 가용 상태 '일정 제한'을 고르면 목록을 못 불러옴
+- FE(`Astra_Front`) 가 `?availability=LIMITED` 를 보냄. BE `Availability` 에는 `LIMITED` 가 없음(`AVAILABLE·BUSY·MAINTENANCE·UNAVAILABLE·UNKNOWN`) → 형식 오류 400
+- `LIMITED` 는 FE 전면 개선 커밋(`d5ec66d`, 11-25)에서 들어와 검색·비교·보유 장비 관리·대시보드 4곳에 쓰임
+
+**문제 2**: 시드 장비 339대 중 약 136대가 상태 '확인 필요'로 보임
+- FE 상태 칸이 `AVAILABLE·LIMITED·MAINTENANCE` 에만 이름을 붙이고 나머지는 전부 '확인 필요' → `BUSY`(약 33)·`UNAVAILABLE`(약 5)도 '확인 필요'
+- 데이터: `UNKNOWN` 약 98대 = 공개 장비 목록(ASTRA-CAND, V2) 67 + 시연 장비(ASTRA-DEMO, V8) 31
+
+**FE 수정** (`Astra_Front`, main)
+- `EquipmentSearch.tsx`: 상태 이름표를 BE 값 5개로 (`BUSY` 사용 중 · 일정 협의, `UNAVAILABLE` 이용 불가, `UNKNOWN` 정보 없음 · 기관 문의). 필터 선택지도 같은 표에서 만들어져 400 이 안 남
+- `EquipmentCompare.tsx`·`EquipmentManager.tsx`(상태 탭 '일정 제한' → '사용 중')·`dashboard/OpsStats.tsx`: `LIMITED` 제거, `BUSY` 로
+- `npm run build` 통과. `eslint` 의 `EquipmentSearch.tsx` `setPrompt`(set-state-in-effect) 1건은 이번 변경 전부터 있던 것
+
+**BE 수정**
+- V24: `ASTRA-DEMO` 중 `UNKNOWN`·담당자 미지정 31대에 시연 상태 (external_id 끝자리 0·5 → BUSY, 7 → MAINTENANCE, 나머지 AVAILABLE), `availability_note` 에 DEMO 표시
+- `ASTRA-CAND`(공개 목록, 시연 진동시험기 48 포함)는 실제 상태를 모르므로 `UNKNOWN` 유지 → FE 에서 '정보 없음 · 기관 문의'로 보임
+- `DatabaseSchemaTest`: 시연 장비 UNKNOWN 0개, 48번은 UNKNOWN 유지 확인
+
+**확인**: `DatabaseSchemaTest` 11·`EquipmentApiTest` 24·`EquipmentManageTest` 16 모두 통과 (Testcontainers PostgreSQL, Flyway V1~V24). 시연 서버는 `git pull` → `up -d --build` 하면 V24 자동 적용. FE 는 `Astra_Front` main 에 push 하면 Vercel 배포
+
+---
 
 **지금 남은 것** (2026-11-20 기준)
 - FE 공지(11번): 기관·대학 가입에 `researcherNo` 필수, 의뢰서 `actualUser`·`accounting` 제출 필수, 추가 정보 요청(`kind`), 예상 이용료·결과 등록 화면, 매칭 결과 `accessScope` 배지, 완료 전 결과 등록
