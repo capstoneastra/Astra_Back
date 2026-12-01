@@ -191,7 +191,8 @@ public class ReservationService {
         equipmentService.getDetail(equipmentId); // 없거나 비활성이면 404 EQUIPMENT_NOT_FOUND
         LocalDate start = from == null ? LocalDate.now(KST) : from;
         LocalDate end = to == null ? start.plusDays(60) : to;
-        if (end.isBefore(start) || ChronoUnit.DAYS.between(start, end) > MAX_RANGE_DAYS) {
+        // 마지막 날까지 포함해 조회하므로 '총 366일' = 날짜 차이 365일까지 (장비 가용성 캘린더와 같은 기준)
+        if (end.isBefore(start) || ChronoUnit.DAYS.between(start, end) >= MAX_RANGE_DAYS) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED,
                     "조회 기간은 from ≤ to, 최대 " + MAX_RANGE_DAYS + "일입니다.", Map.of("field", "to"));
         }

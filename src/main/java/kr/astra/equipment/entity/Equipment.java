@@ -117,7 +117,8 @@ public class Equipment extends BaseTimeEntity {
             availability = input.availability();
             availabilityUpdatedAt = now;
             availabilityUpdatedBy = actor;
-            availabilityNote = input.availabilityNote();
+            // 메모를 안 보내면 기존 메모 유지 (PATCH: null 이면 바꾸지 않음). 지우려면 빈 문자열
+            if (input.availabilityNote() != null) availabilityNote = input.availabilityNote();
             availabilityRemindedAt = null;
         } else if (input.availabilityNote() != null) {
             availabilityNote = input.availabilityNote();
@@ -226,8 +227,9 @@ public class Equipment extends BaseTimeEntity {
                 && (f.feeAmount() != null || f.feeUnit() != null || f.feeVatIncluded() != null)) {
             feeText = FeeUnit.format(feeAmount, feeUnit, feeVatIncluded);
         }
-        // 이용료 정보를 하나도 안 보낸 장비는 시드 장비와 같은 '협의' 형식으로 (V17 규칙: 금액 없음 = 협의·NEGOTIABLE)
-        if ((feeText == null || feeText.isBlank()) && feeAmount == null) {
+        // 이용료 정보가 하나도 없는 장비는 시드 장비와 같은 '협의' 형식으로 (V17 규칙: 금액 없음 = 협의·NEGOTIABLE)
+        // 단위가 이미 있으면 건드리지 않음: 이름만 바꾸는 PATCH 가 이용료 단위·부가세를 몰래 바꾸지 않게
+        if ((feeText == null || feeText.isBlank()) && feeAmount == null && feeUnit == null) {
             feeText = FeeUnit.NEGOTIABLE.label();
             feeUnit = FeeUnit.NEGOTIABLE;
             feeVatIncluded = null;

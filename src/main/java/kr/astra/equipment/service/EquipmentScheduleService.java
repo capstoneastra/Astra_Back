@@ -28,7 +28,9 @@ public class EquipmentScheduleService {
         reservations.confirmed(id,a,b).forEach(r -> blocks.add(new AvailabilityCalculator.Interval(r.startAt(),r.endAt(),Availability.BUSY)));
         downtimes.overlapping(id,a,b).forEach(d -> blocks.add(new AvailabilityCalculator.Interval(d.startAt(),d.endAt(),Availability.MAINTENANCE)));
         boolean needs=e.availabilityNeedsConfirmation(OffsetDateTime.now());
-        var intervals=AvailabilityCalculator.calculate(a,b,e.getAvailability(),needs,blocks);
+        // 시연 장비(is_mock)는 마이그레이션이 넣은 상태라 담당자 확인 기록이 없음 → 목록과 같은 상태로 보여 줌
+        // (needsConfirmation 값 자체는 그대로 내려 '확정 전 기관 확인 필요' 안내는 유지)
+        var intervals=AvailabilityCalculator.calculate(a,b,e.getAvailability(),needs && !e.isMock(),blocks);
         return new Calendar(id,period.from(),period.to(),e.getAvailability(),intervals.stream().allMatch(i -> i.availability()==Availability.AVAILABLE),
                 needs,e.getLeadTimeDays(),intervals);
     }
