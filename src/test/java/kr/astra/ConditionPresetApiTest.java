@@ -90,6 +90,71 @@ class ConditionPresetApiTest {
         });
     }
 
+    /** 사용자가 넣어야 하는 값 (시료·기기마다 다름, 공인성적서 여부) */
+    static final java.util.Set<String> USER_KEYS = java.util.Set.of("sample_mass", "fixture_mass", "current",
+            "daily_sample_count", "reach", "part_mass", "accredited_required");
+    /** 시험유형마다 사용자가 넣는 값 (치수 측정·가공·적층은 크기 등급 프리셋이라 채움) */
+    static final java.util.Map<String, java.util.Set<String>> TYPE_USER_KEYS = java.util.Map.of(
+            "TEMPERATURE_HUMIDITY", java.util.Set.of("sample_size_x", "sample_size_y", "sample_size_z"),
+            "FORMING_HEAT_TREATMENT", java.util.Set.of("sample_size_x", "sample_size_z"));
+    /** 시험 방식상 일부러 비우는 값 (V27 주석) */
+    static final java.util.Map<String, java.util.Set<String>> INTENTIONALLY_BLANK = java.util.Map.of(
+            "TEMPERATURE_HUMIDITY:HIGH_TEMP", java.util.Set.of("humidity"),
+            "TEMPERATURE_HUMIDITY:LOW_TEMP", java.util.Set.of("humidity"),
+            "TEMPERATURE_HUMIDITY:THERMAL_CYCLE", java.util.Set.of("humidity"),
+            "TEMPERATURE_HUMIDITY:AUTOMOTIVE_WIDE", java.util.Set.of("humidity"),
+            "TEMPERATURE_HUMIDITY:DAMP_HEAT", java.util.Set.of("temperature_change_rate"),
+            "TEMPERATURE_HUMIDITY:HUMIDITY_CYCLE", java.util.Set.of("temperature_change_rate"),
+            "FORMING_HEAT_TREATMENT:VACUUM_HEAT_TREAT", java.util.Set.of("press_force"),
+            "FORMING_HEAT_TREATMENT:HIP", java.util.Set.of("press_force"),
+            "FORMING_HEAT_TREATMENT:AUTOCLAVE", java.util.Set.of("press_force"),
+            "FORMING_HEAT_TREATMENT:PRESS_FORMING", java.util.Set.of("process_temperature"));
+
+    @Test
+    void 프리셋은_사용자_입력값과_일부러_비우는_값을_뺀_모든_조건을_채운다() {
+        List<String> problems = new ArrayList<>();
+        testTypes.findAllOrdered().forEach(type -> testTypes.getPresets(type.getCode()).forEach(preset -> {
+            java.util.Set<String> filled = new java.util.HashSet<>();
+            preset.conditions().forEach(v -> filled.add(v.key()));
+            testTypes.getConditionRules(type.getCode()).forEach(rule -> {
+                String key = rule.conditionKey();
+                boolean blankOk = USER_KEYS.contains(key)
+                        || TYPE_USER_KEYS.getOrDefault(type.getCode(), java.util.Set.of()).contains(key)
+                        || INTENTIONALLY_BLANK.getOrDefault(type.getCode() + ":" + preset.code(), java.util.Set.of()).contains(key);
+                if (!filled.contains(key) && !blankOk) problems.add(type.getCode() + ":" + preset.code() + " 빈 칸 " + key);
+                if (filled.contains(key) && (USER_KEYS.contains(key)
+                        || TYPE_USER_KEYS.getOrDefault(type.getCode(), java.util.Set.of()).contains(key)))
+                    problems.add(type.getCode() + ":" + preset.code() + " 사용자 값을 채움 " + key);
+            });
+        }));
+        assertThat(problems).isEmpty();
+    }
+
+    @Test
+    void 온습도_프리셋은_규격에_정한_변화율과_습도를_채우고_습도_비제어_시험은_비운다() throws Exception {
+        JsonNode presets = api.get("/api/v1/test-types/TEMPERATURE_HUMIDITY", token).data().path("presets");
+        List<String> codes = new ArrayList<>();
+        presets.forEach(p -> codes.add(p.path("code").asString()));
+        assertThat(codes).containsExactly("HIGH_TEMP", "LOW_TEMP", "DAMP_HEAT", "HUMIDITY_CYCLE",
+                "THERMAL_CYCLE", "AUTOMOTIVE_WIDE");
+        for (JsonNode p : presets) {
+            List<String> keys = new ArrayList<>();
+            p.path("conditions").forEach(c -> keys.add(c.path("key").asString()));
+            switch (p.path("code").asString()) {
+                case "HIGH_TEMP", "LOW_TEMP", "AUTOMOTIVE_WIDE", "THERMAL_CYCLE" ->
+                        assertThat(keys).containsExactly("temperature", "temperature_change_rate");
+                case "DAMP_HEAT", "HUMIDITY_CYCLE" -> assertThat(keys).containsExactly("temperature", "humidity");
+                default -> throw new AssertionError(p.path("code").asString());
+            }
+        }
+        JsonNode cycle = presets.get(3).path("conditions");
+        assertThat(cycle.get(0).path("min").asInt()).isEqualTo(25);
+        assertThat(cycle.get(0).path("max").asInt()).isEqualTo(55);
+        assertThat(cycle.get(1).path("min").asInt()).isEqualTo(90);
+        assertThat(cycle.get(1).path("max").asInt()).isEqualTo(97);
+        assertThat(presets.get(0).path("conditions").get(1).path("value").asInt()).isEqualTo(1);
+    }
+
     @Test
     void 고정구_질량은_선택이라_모름으로_두어도_매칭할_수_있다() throws Exception {
         Res created = api.post("/api/v1/requirements", """
