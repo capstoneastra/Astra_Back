@@ -22,7 +22,7 @@ class TestTypeServiceCacheTest {
     private final TestTypeRepository repository = mock(TestTypeRepository.class);
     private final TestTypeService service = new TestTypeService(repository, mock(TestConditionRuleRepository.class),
             mock(EquipmentService.class), mock(OrganizationService.class), mock(SpecDefinitionService.class),
-            mock(ConditionAliasQuery.class));
+            mock(ConditionAliasQuery.class), mock(kr.astra.testtype.repository.ConditionPresetQuery.class));
 
     @Test
     void 전체_목록과_이름표는_한_번만_조회한다() {

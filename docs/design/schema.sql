@@ -145,6 +145,38 @@ CREATE TABLE condition_aliases (
     FOREIGN KEY (test_type_code, condition_key) REFERENCES test_condition_rules(test_type_code, condition_key) ON DELETE CASCADE
 );
 
+-- 시험 조건 프리셋 (V25): 처음 의뢰하는 사람이 고르는 조건 묶음. AI 는 이 목록 안에서만 추천
+-- 시료마다 다른 값(질량·크기)은 넣지 않음. 단위는 test_condition_rules.unit
+CREATE TABLE test_condition_presets (
+    test_type_code  VARCHAR(50)  NOT NULL REFERENCES test_types(code) ON DELETE CASCADE,
+    preset_code     VARCHAR(50)  NOT NULL,
+    name            VARCHAR(100) NOT NULL,
+    description     VARCHAR(500) NOT NULL,   -- 어떤 제품·상황에 쓰는지 (화면 안내 + AI 추천 근거)
+    standard_ref    VARCHAR(200),            -- 참고 규격
+    display_order   INT          NOT NULL DEFAULT 0,
+    PRIMARY KEY (test_type_code, preset_code)
+);
+
+CREATE TABLE test_condition_preset_values (
+    test_type_code  VARCHAR(50)  NOT NULL,
+    preset_code     VARCHAR(50)  NOT NULL,
+    condition_key   VARCHAR(80)  NOT NULL,
+    value_num       NUMERIC,
+    min_num         NUMERIC,
+    max_num         NUMERIC,
+    value_text      VARCHAR(300),
+    PRIMARY KEY (test_type_code, preset_code, condition_key),
+    FOREIGN KEY (test_type_code, preset_code)
+        REFERENCES test_condition_presets(test_type_code, preset_code) ON DELETE CASCADE,
+    FOREIGN KEY (test_type_code, condition_key)
+        REFERENCES test_condition_rules(test_type_code, condition_key) ON DELETE CASCADE,
+    CHECK (
+        (value_num IS NOT NULL AND min_num IS NULL AND max_num IS NULL AND value_text IS NULL)
+     OR (value_num IS NULL AND min_num IS NOT NULL AND max_num IS NOT NULL AND min_num <= max_num AND value_text IS NULL)
+     OR (value_num IS NULL AND min_num IS NULL AND max_num IS NULL AND value_text IS NOT NULL)
+    )
+);
+
 CREATE TABLE equipment (
     id                BIGSERIAL PRIMARY KEY,
     external_id       VARCHAR(30)  NOT NULL UNIQUE,       -- 초기 적재: ASTRA-CAND-0001 (원본 internalId 유지) / 기관 신규 등록: ASTRA-EQ-0072 (id 4자리)
