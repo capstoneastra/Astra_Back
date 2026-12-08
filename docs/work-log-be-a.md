@@ -32,6 +32,33 @@ API 형식은 [`api-spec.md`](api-spec.md), 담당·일정은 [`team-guide.md`](
 | 20 | 장비 찾기 '일정 제한' 필터 400 오류·'확인 필요' 쏠림: FE 가용 상태 값을 BE 와 맞춤, 시연 장비 빈 상태 채움(V24), 2026-12-01 | ✅ | 커밋 전 |
 | 21 | FE 받은 의뢰 목록: 열 간격 고르게, 신청 기업 '—'·희망 시험일 '협의'만 보이던 문제 (목록 응답 칸 이름 불일치), 2026-12-01 | ✅ | 커밋 전 |
 | 22 | 코드 검토 반영: V24 점검 중 제외, 장비 PATCH 이용료 단위·상태 메모 보존, 시연 장비 캘린더, 예약 조회 366일 기준, FE 가용 상태 이름표 한 곳으로, 2026-12-01 | ✅ | 커밋 전 |
+| 23 | 시험 조건 프리셋 + AI 추천 (V25): 시험 이름만 알아도 조건을 채울 수 있게, 진동시험 5개, 2026-12-08 | ✅ | 커밋 전 |
+
+## 2026-12-08 · 23번: 시험 조건 프리셋 + AI 추천
+
+처음 의뢰하는 사람은 "진동시험"이라는 이름만 알고 주파수·가진 축 같은 조건은 모름 → 자주 쓰는 조건 묶음(프리셋)을 두고, AI 가 의뢰 내용을 보고 그중 하나를 추천
+
+**DB** `V25__test_condition_presets.sql`
+- `test_condition_presets`(시험유형·코드·이름·설명·참고 규격·순서), `test_condition_preset_values`(조건 키별 값: 숫자/범위/텍스트 중 하나만, CHECK). 조건 키는 `test_condition_rules` FK 라 없는 키는 못 넣음
+- 진동시험 5개: 일반 부품 정현파 소인(10~500Hz, IEC 60068-2-6) · 차량 탑재 전자부품 랜덤(10~1000Hz, ISO 16750-3) · 포장 화물 운송(1~200Hz, Z축, ASTM D4169) · 항공·우주 탑재품 랜덤(20~2000Hz, GEVS·MIL-STD-810) · 공진 탐색(5~2000Hz)
+- 프리셋에는 주파수·가진 축만. 시료·고정구 질량은 시료마다 달라 사용자가 입력. 실제 시험 레벨(g·PSD)은 조건 규칙에 없어 넣지 않음 (기관 협의)
+
+**API**
+- `GET /test-types/{code}` 에 `presets` 추가 (없는 시험유형은 빈 배열)
+- `POST /requirements/{id}/presets/recommend`: AI 가 제목·목적·시료명을 보고 프리셋 코드 enum 안에서만 하나 고름 + 이유. 시험조건은 안 바꿈. AI 실패(502·429·형식 오류)나 의뢰 내용이 비어 있으면 첫 번째 프리셋을 `aiRecommended:false` 로 (에러 아님)
+- `POST /requirements/{id}/presets/{presetCode}/apply`: 프리셋 키만 덮어씀 (`CONFIRMED`, `source=USER`, note `프리셋: 이름`). 사용자가 직접 고른 값이라 USER. 다른 프리셋으로 바꿔 다시 적용 가능
+- 조건 숫자는 언제나 DB 프리셋 값 (AI 는 코드만 고름). 프롬프트 `prompts/condition-preset.md`
+- 새 파일: `ConditionPresetQuery`, `ConditionPresetResponse`, `ConditionPresetService`(llm), `ConditionPresetController`, `PresetRecommendationResponse`. `RequirementApplicationService.applyPreset` 추가 (BE-C 파일, 기존 메서드는 그대로)
+
+**문서**: api-spec §2 예시·§3 표·흐름 설명, `docs/design/schema.sql`, ERD 재생성 (`schema_to_dbml.py` 그룹에 새 테이블 2개 + 빠져 있던 `password_resets` 추가 — 안 넣으면 스크립트가 멈춤)
+
+**FE 에 할 일**: 조건 입력 화면에서 recommend 호출 → 추천 프리셋과 이유 표시, 다른 프리셋 선택 가능 → 고르면 apply → 남은 필수 조건(질량)만 입력
+
+**남김**: 다른 시험유형(온습도 등) 프리셋, AI 자동 추진(`/ai/auto-runs`)이 조건 부족으로 멈출 때 프리셋 자동 적용
+
+**확인**: BE 전체 402개 중 실패 3개 (`AuthFlowTest` 1·`RequestHardeningTest` 2) — 22번과 같은 로컬 `.env` `ASTRA_RULES_STRICT=false` 때문, 이번 변경과 무관. 새 `ConditionPresetServiceTest` 7개·`ConditionPresetApiTest` 4개(프리셋 조회·모든 프리셋 값 검증 통과·DB 제약·적용/교체/404/403)와 `EquipmentApiTest`·`DatabaseSchemaTest`·`BeCPersistenceTest` 통과
+
+---
 
 ## 2026-12-01 · 22번: 코드 검토 반영 (BE + FE)
 

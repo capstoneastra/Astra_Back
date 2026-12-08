@@ -41,6 +41,7 @@ public class TestTypeService {
     private final OrganizationService organizationService;
     private final kr.astra.equipment.service.SpecDefinitionService specDefinitions;
     private final kr.astra.testtype.repository.ConditionAliasQuery aliases;
+    private final kr.astra.testtype.repository.ConditionPresetQuery presets;
 
     // 정적 테이블 캐시 (요청마다 같은 15행을 여러 번 읽지 않도록)
     private volatile List<TestType> orderedCache;
@@ -75,7 +76,12 @@ public class TestTypeService {
                         .thenComparing(i -> i.name() == null ? "" : i.name(), KOREAN))
                 .toList();
         return new TestTypeDetailResponse(type.getCode(), type.getNameKo(), type.getDescription(),
-                getConditionRules(code), institutions);
+                getConditionRules(code), getPresets(code), institutions);
+    }
+
+    /** 시험유형의 조건 프리셋 (V25, 표시 순서). 없으면 빈 목록 */
+    public List<kr.astra.testtype.dto.ConditionPresetResponse> getPresets(String testTypeCode) {
+        return presets.forType(testTypeCode);
     }
 
     /** [BE-C 매칭·누락 분석에서도 사용] 시험유형의 조건 규칙 (display_order 순). 없는 코드면 빈 목록 */

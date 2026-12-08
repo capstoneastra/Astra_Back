@@ -3,8 +3,8 @@
 
 Project ASTRA { database_type: 'PostgreSQL' }
 
-TableGroup user_org { organizations users refresh_tokens email_verifications notifications }
-TableGroup equipment_domain { equipment equipment_specs equipment_change_logs test_types equipment_test_types test_condition_rules spec_definitions condition_aliases equipment_downtimes }
+TableGroup user_org { organizations users refresh_tokens email_verifications password_resets notifications }
+TableGroup equipment_domain { equipment equipment_specs equipment_change_logs test_types equipment_test_types test_condition_rules spec_definitions condition_aliases test_condition_presets test_condition_preset_values equipment_downtimes }
 TableGroup ai_domain { chat_sessions chat_messages test_requirements requirement_conditions match_runs match_results match_condition_checks ai_pipeline_runs }
 TableGroup request_domain { test_requests test_request_revisions request_status_history supplement_requests attachments reservations test_results }
 TableGroup simulation_domain { simulation_models simulation_presets simulation_runs }
@@ -71,6 +71,20 @@ Table email_verifications {
   created_at timestamptz [not null, default: `now()`]
 }
 
+Table password_resets {
+  id bigint [pk]
+  email varchar(200) [not null]
+  user_id bigint [ref: > users.id]
+  code_hash varchar(200) [not null, note: '6자리 코드의 SHA-256 (10분)']
+  code_expires_at timestamptz [not null]
+  attempt_count int [not null, default: `0`]
+  verified_at timestamptz
+  token_hash varchar(200) [unique, note: '재설정 토큰의 SHA-256 (15분, 한 번만)']
+  token_expires_at timestamptz
+  used_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+}
+
 Table spec_definitions {
   spec_key varchar(80) [pk]
   name_ko varchar(100) [not null]
@@ -113,6 +127,32 @@ Table condition_aliases {
   }
 }
 
+Table test_condition_presets {
+  test_type_code varchar(50) [not null, ref: > test_types.code]
+  preset_code varchar(50) [not null]
+  name varchar(100) [not null]
+  description varchar(500) [not null, note: '어떤 제품·상황에 쓰는지 (화면 안내 + AI 추천 근거)']
+  standard_ref varchar(200) [note: '참고 규격']
+  display_order int [not null, default: `0`]
+  indexes {
+    (test_type_code, preset_code) [pk]
+  }
+}
+
+Table test_condition_preset_values {
+  test_type_code varchar(50) [not null]
+  preset_code varchar(50) [not null]
+  condition_key varchar(80) [not null]
+  value_num numeric
+  min_num numeric
+  max_num numeric
+  value_text varchar(300)
+  indexes {
+    (test_type_code, preset_code, condition_key) [pk]
+  }
+  Note: 'CHECK ((value_num IS NOT NULL AND min_num IS NULL AND max_num IS NULL AND value_text IS NULL) OR (value_num IS NULL AND min_num IS NOT NULL AND max_num IS NOT NULL AND min_num <= max_num AND value_text IS NULL) OR (value_num IS NULL AND min_num IS NULL AND max_num IS NULL AND value_text IS NOT NULL))'
+}
+
 Table equipment {
   id bigint [pk]
   external_id varchar(30) [not null, unique, note: '초기 적재: ASTRA-CAND-0001 (원본 internalId 유지) / 기관 신규 등록: ASTRA-EQ-0072 (id 4자리)']
@@ -126,9 +166,10 @@ Table equipment {
   description text
   image_url varchar(500) [note: '이용 조건']
   access_scope varchar(30) [note: 'EXTERNAL_ALLOWED | INTERNAL_ONLY | UNKNOWN']
-  fee_text varchar(200) [note: '원문 그대로 \'12000 KRW/hour VAT excluded\'']
+  fee_text varchar(200) [note: 'V17 부터 \'12,000원/시간 (부가세 별도)\' 또는 \'협의\' (V2 원문은 \'12000 KRW/hour VAT excluded\')']
   fee_amount int [note: '파싱된 숫자(원)']
   fee_unit varchar(20) [note: 'HOUR | DAY | CASE | SAMPLE | NEGOTIABLE']
+  fee_vat_included boolean [note: 'V17 이용료 부가세 포함 여부 (\'협의\'면 NULL)']
   duration_text varchar(200)
   utilization_rate numeric(5,2) [note: '가동률 %']
   availability varchar(20) [not null, default: `'UNKNOWN'`, note: 'AVAILABLE | BUSY | MAINTENANCE | UNAVAILABLE | UNKNOWN']

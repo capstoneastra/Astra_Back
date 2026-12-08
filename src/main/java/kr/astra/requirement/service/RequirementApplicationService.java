@@ -97,6 +97,27 @@ public class RequirementApplicationService implements RequirementService {
         return response(r);
     }
 
+    /**
+     * 사용자가 고른 프리셋 값을 넣습니다. 프리셋에 있는 키만 바꾸고(사용자가 고른 것이므로 USER),
+     * 시료 질량처럼 프리셋에 없는 조건은 그대로 둡니다.
+     */
+    @Transactional
+    public RequirementResponse applyPreset(CurrentUser user, Long id, List<ConditionInput> inputs) {
+        TestRequirement r = owned(user, id, true);
+        editable(r);
+        List<ConditionRuleResponse> rules = rules(r.getTestTypeCode());
+        List<ConditionInput> checked = validator.validate(inputs, rules);
+        Map<String, RequirementCondition> existing = new HashMap<>();
+        r.getConditions().forEach(c -> existing.put(c.getConditionKey(), c));
+        for (ConditionInput c : checked) {
+            RequirementCondition old = existing.get(c.key());
+            if (old != null) old.update(c, ConditionSource.USER);
+            else r.getConditions().add(new RequirementCondition(r, rule(rules, c.key()), c, ConditionSource.USER));
+        }
+        repository.flush();
+        return response(r);
+    }
+
     public AnalysisResponse analyze(CurrentUser user, Long id) {
         TestRequirement r = owned(user, id, false);
         return analyze(r);

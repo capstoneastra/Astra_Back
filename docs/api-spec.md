@@ -222,7 +222,7 @@
 | POST | `/equipment/compare` | 로그인 | 장비 N개 사양·이용 조건 비교표 `{ "equipmentIds": [1,5,9], "testType"?: "VIBRATION" }` | 12 |
 | GET | `/search` | 로그인 | 시험항목·자연어 통합 검색 `?q=15kg 시료 진동시험` | 3 |
 | GET | `/test-types` | 로그인 | 시험유형 목록 (15개, 표시 순서, 장비 수 포함) | 3 |
-| GET | `/test-types/{code}` | 로그인 | 시험 정보 안내: 가능 기관·예상비용·기간·이용조건 + 입력할 조건 목록(`conditionRules`) | 4 |
+| GET | `/test-types/{code}` | 로그인 | 시험 정보 안내: 가능 기관·예상비용·기간·이용조건 + 입력할 조건 목록(`conditionRules`) + 조건 프리셋(`presets`, 2026-12-08) | 4 |
 | GET | `/institutions` | 로그인 | 장비 보유 조직 목록 (승인된 기관·대학 + 장비가 있는 기업, 가나다순, 장비 수 포함) | |
 | GET | `/institutions/{id}` | 로그인 | 기관 상세 + 보유 장비 수·유형별 수·가능 시험유형 | |
 | GET | `/institutions/{id}/security` | 로그인 | 기관 보안시설·시료/데이터 반출·NDA 협의 안내 | |
@@ -312,6 +312,14 @@
     { "conditionKey": "frequency",       "label": "주파수 범위", "valueType": "RANGE",  "unit": "Hz", "isRequired": true,  "specKey": "frequency",        "comparator": "RANGE_WITHIN" },
     { "conditionKey": "excitation_axis", "label": "가진 축",     "valueType": "TEXT",   "unit": null, "isRequired": false, "specKey": null,               "comparator": "NONE" },
     { "conditionKey": "accredited_required", "label": "공인성적서 필요 여부", "valueType": "TEXT", "unit": null, "isRequired": false, "specKey": null, "comparator": "NONE" } ],
+  "presets": [
+    { "code": "SINE_GENERAL", "name": "일반 부품 정현파 소인",
+      "description": "전자·기계 부품의 기본 내진동성을 확인하는 가장 일반적인 시험. ...",
+      "standardRef": "IEC 60068-2-6 (KS C IEC 60068-2-6)",
+      "conditions": [
+        { "key": "frequency", "label": "주파수 범위", "value": null, "min": 10, "max": 500, "valueText": null, "unit": "Hz" },
+        { "key": "excitation_axis", "label": "가진 축", "value": null, "min": null, "max": null, "valueText": "X·Y·Z 3축", "unit": null } ] },
+    /* RANDOM_AUTOMOTIVE(10~1000Hz), TRANSPORT_PACKAGE(1~200Hz, Z축), AEROSPACE_RANDOM(20~2000Hz), RESONANCE_SEARCH(5~2000Hz) */ ],
   "institutions": [
     { "id": 6, "name": "다온신뢰성시험센터", "region": "대전", "equipmentCount": 2,
       "estCostMin": null, "estCostMax": null, "estDurationDays": null, "accessScope": "UNKNOWN" },
@@ -321,6 +329,10 @@
       "estCostMin": null, "estCostMax": null, "estDurationDays": null, "accessScope": "UNKNOWN" } ] }
 // institutions: 장비 수 많은 순, 같으면 가나다순. 기관 장비가 여러 대면 estCostMin=최솟값, estCostMax=최댓값,
 //   estDurationDays=가장 짧은 값, accessScope=하나라도 외부 이용 가능이면 EXTERNAL_ALLOWED / 모두 내부 전용이면 INTERNAL_ONLY / 그 외 UNKNOWN
+// presets (V25, 2026-12-08): 처음 의뢰하는 사람이 고를 수 있는 시험 조건 묶음. 표시 순서대로, 첫 번째가 가장 일반적인 조건.
+//   conditions 키·단위는 conditionRules 와 같고 value / min·max / valueText 중 하나만 채워짐.
+//   시료 질량처럼 시료마다 다른 값은 들어 있지 않음 (사용자 입력). 지금은 VIBRATION 만 있고 나머지 시험유형은 빈 배열
+//   적용·AI 추천은 §3 POST /requirements/{id}/presets/...
 // 없는 코드면 404 NOT_FOUND
 
 // GET /equipment/48/similar → 유사 장비 최대 10개 (자기 자신 제외)
@@ -560,6 +572,8 @@ availability를 보내면 서버가 availabilityUpdatedAt/By를 기록하고 알
 | PATCH | `/requirements/{id}` | 🏢 | 목적·시료명 등 수정 | 6 |
 | PUT | `/requirements/{id}/conditions` | 🏢 | 조건 항목 일괄 저장 (사용자 직접 수정) | 6 |
 | POST | `/requirements/{id}/analyze` | 🏢 | AI 조건 분석: 누락·미확인 항목 + 질문 제안 | 6 |
+| POST | `/requirements/{id}/presets/recommend` | 🏢 | AI 조건 프리셋 추천 (시험조건은 바꾸지 않음, BE-A 2026-12-08) | 6 |
+| POST | `/requirements/{id}/presets/{presetCode}/apply` | 🏢 | 조건 프리셋 적용: 프리셋 값을 시험조건에 넣음 (BE-A 2026-12-08) | 6 |
 | POST | `/requirements/{id}/confirm` | 🏢 | 조건 확정 (DRAFT→CONFIRMED) | 6 |
 
 ```json
@@ -592,6 +606,29 @@ availability를 보내면 서버가 availabilityUpdatedAt/By를 기록하고 알
   "missing":     [ { "key": "fixture_mass", "label": "고정구 질량", "question": "고정구 질량은 얼마인가요?" } ],
   "unconfirmed": [ { "key": "excitation_axis", "label": "가진 축", "reason": "문장에서 명확하지 않음" } ],
   "readyForMatching": false }
+```
+
+> **조건 프리셋 (2026-12-08, BE-A)**: 시험 이름만 알고 조건을 모르는 사용자를 위한 기능
+> - 흐름: 시험조건 생성 → `POST /requirements/{id}/presets/recommend` → 추천 프리셋과 이유를 보여 주고 다른 프리셋도 고를 수 있게 → 사용자가 고르면 `POST .../presets/{presetCode}/apply` → 남은 필수 조건(시료 질량 등)만 입력
+> - 추천: AI 가 시험조건의 제목·목적·시료명을 보고 그 시험유형의 프리셋 **목록 안에서만** 하나를 고릅니다. 조건 숫자는 언제나 DB 프리셋 값이고 AI 가 만들지 않습니다
+> - AI 를 쓸 수 없거나(502·429·형식 오류) 제목·목적·시료명이 모두 비어 있으면 첫 번째 프리셋을 `aiRecommended: false` 로 제안합니다 (에러 아님)
+> - 프리셋이 없는 시험유형은 `presetCode: null`, `presets: []` → 조건 직접 입력 화면으로
+> - 적용: 프리셋에 있는 조건 키만 덮어씁니다 (`status=CONFIRMED`, `source=USER`, `note="프리셋: {이름}"`). 다른 조건은 그대로라 프리셋을 바꿔 다시 적용해도 됩니다. DRAFT 만 가능 (`409 REQUEST_INVALID_STATUS`), 본인 것만 (`403`), 그 시험유형에 없는 프리셋은 `404 NOT_FOUND`
+
+```json
+// POST /requirements/7/presets/recommend → 200 (시험조건 제목 "블랙박스 진동시험", 시료명 "차량용 블랙박스")
+{ "requirementId": 7, "testTypeCode": "VIBRATION",
+  "presetCode": "RANDOM_AUTOMOTIVE", "presetName": "차량 탑재 전자부품 랜덤 진동",
+  "reason": "차량에 장착되는 전자부품이라 주행 진동을 재현하는 차량용 랜덤 진동 조건이 맞습니다.",
+  "aiRecommended": true,
+  "presets": [ /* GET /test-types/{code} 의 presets 와 같은 형식 */ ] }
+
+// POST /requirements/7/presets/RANDOM_AUTOMOTIVE/apply → 200 시험조건 (GET /requirements/{id} 와 같은 형식)
+{ "id": 7, "testTypeCode": "VIBRATION", "status": "DRAFT",
+  "conditions": [
+    { "key": "sample_mass", "value": 15, "unit": "kg", "status": "CONFIRMED", "source": "USER", "note": null },
+    { "key": "frequency", "min": 10, "max": 1000, "unit": "Hz", "status": "CONFIRMED", "source": "USER", "note": "프리셋: 차량 탑재 전자부품 랜덤 진동" },
+    { "key": "excitation_axis", "valueText": "X·Y·Z 3축", "status": "CONFIRMED", "source": "USER", "note": "프리셋: 차량 탑재 전자부품 랜덤 진동" } ] }
 ```
 
 > 설계 원칙(PPT 12p): AI 추출값은 `source=AI_EXTRACTED`, 불확실하면 `UNCONFIRMED`로 저장하고 사용자가 직접 수정 가능해야 함.
