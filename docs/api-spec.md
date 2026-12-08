@@ -308,7 +308,7 @@
 { "code": "VIBRATION", "nameKo": "진동시험", "description": null,
   "conditionRules": [
     { "conditionKey": "sample_mass",     "label": "시료 질량",   "valueType": "NUMBER", "unit": "kg", "isRequired": true,  "specKey": "max_payload",      "comparator": "MAX_LIMIT" },
-    { "conditionKey": "fixture_mass",    "label": "고정구 질량", "valueType": "NUMBER", "unit": "kg", "isRequired": true,  "specKey": "max_fixture_mass", "comparator": "MAX_LIMIT" },
+    { "conditionKey": "fixture_mass",    "label": "고정구 질량", "valueType": "NUMBER", "unit": "kg", "isRequired": false,  "specKey": "max_fixture_mass", "comparator": "MAX_LIMIT" },
     { "conditionKey": "frequency",       "label": "주파수 범위", "valueType": "RANGE",  "unit": "Hz", "isRequired": true,  "specKey": "frequency",        "comparator": "RANGE_WITHIN" },
     { "conditionKey": "excitation_axis", "label": "가진 축",     "valueType": "TEXT",   "unit": null, "isRequired": false, "specKey": null,               "comparator": "NONE" },
     { "conditionKey": "accredited_required", "label": "공인성적서 필요 여부", "valueType": "TEXT", "unit": null, "isRequired": false, "specKey": null, "comparator": "NONE" } ],
@@ -331,7 +331,10 @@
 //   estDurationDays=가장 짧은 값, accessScope=하나라도 외부 이용 가능이면 EXTERNAL_ALLOWED / 모두 내부 전용이면 INTERNAL_ONLY / 그 외 UNKNOWN
 // presets (V25, 2026-12-08): 처음 의뢰하는 사람이 고를 수 있는 시험 조건 묶음. 표시 순서대로, 첫 번째가 가장 일반적인 조건.
 //   conditions 키·단위는 conditionRules 와 같고 value / min·max / valueText 중 하나만 채워짐.
-//   시료 질량처럼 시료마다 다른 값은 들어 있지 않음 (사용자 입력). 지금은 VIBRATION 만 있고 나머지 시험유형은 빈 배열
+//   시료 질량, 배터리·전원 전류처럼 시료마다 다른 값은 들어 있지 않음 (사용자 입력). V26 부터 20개 시험유형 모두 3~5개.
+//   가공·적층·치수 측정은 시료 크기가 필수라 '크기 등급' 프리셋(대략적인 상한, 사용자가 고쳐 씀)
+// fixture_mass (V26): 필수 → 선택. 모르면 비워 두거나 status=MISSING + note("모름 · 기관 고정구 사용")로 저장.
+//   선택 조건이 비어 있으면 매칭은 비교하지 않음(점수에 영향 없음). 값을 넣으면 지금처럼 장비 고정구 한도와 비교
 //   적용·AI 추천은 §3 POST /requirements/{id}/presets/...
 // 없는 코드면 404 NOT_FOUND
 
@@ -586,8 +589,7 @@ availability를 보내면 서버가 availabilityUpdatedAt/By를 기록하고 알
     "metadata": {
       "extractedConditions": [
         { "key": "sample_mass", "label": "시료 질량", "value": 15, "unit": "kg", "status": "CONFIRMED", "confidence": 0.95 },
-        { "key": "frequency", "label": "주파수 범위", "min": 20, "max": 2000, "unit": "Hz", "status": "CONFIRMED", "confidence": 0.9 },
-        { "key": "fixture_mass", "label": "고정구 질량", "unit": "kg", "status": "MISSING" } ],
+        { "key": "frequency", "label": "주파수 범위", "min": 20, "max": 2000, "unit": "Hz", "status": "CONFIRMED", "confidence": 0.9 } ],
       "suggestedTestType": "VIBRATION",
       "suggestedEquipmentIds": [45, 107, 108] } } }
 // suggestedEquipmentIds: 상담 AI 가 소개할 수 있게 넘긴 그 시험유형의 DB 장비(최대 5대, 내 조직 제외, 예약 가능 먼저).
@@ -603,7 +605,7 @@ availability를 보내면 서버가 availabilityUpdatedAt/By를 기록하고 알
 // POST /requirements/{id}/analyze → 200
 { "requirementId": 7, "testTypeCode": "VIBRATION",
   "conditions": [ /* requirement_conditions */ ],
-  "missing":     [ { "key": "fixture_mass", "label": "고정구 질량", "question": "고정구 질량은 얼마인가요?" } ],
+  "missing":     [ { "key": "sample_mass", "label": "시료 질량", "question": "시료는 몇 kg인가요?" } ],
   "unconfirmed": [ { "key": "excitation_axis", "label": "가진 축", "reason": "문장에서 명확하지 않음" } ],
   "readyForMatching": false }
 ```
@@ -680,18 +682,16 @@ structured output의 시험유형 enum은 test_types, 조건 키 enum은 선택 
                      "availability": "AVAILABLE", "availabilityNeedsConfirmation": true, "accessScope": "EXTERNAL_ALLOWED" },
       // availability: 예약 가능(AVAILABLE)·사용 중(BUSY)·정비 중·사용 불가·모름
       // accessScope: EXTERNAL_ALLOWED = 공동활용, INTERNAL_ONLY = 단독활용, UNKNOWN = 확인 필요
-      "reason": "주파수 범위와 시료 질량 조건을 충족합니다. 고정구 질량이 아직 정해지지 않아 기관 확인이 필요합니다.",
+      "reason": "주파수 범위와 시료 질량 조건을 충족합니다.",
       "checks": [
         { "conditionKey": "frequency", "requiredText": "20~2000 Hz", "equipmentText": "10~3000 Hz", "result": "MET" },
-        { "conditionKey": "sample_mass", "requiredText": "15 kg", "equipmentText": "최대 40 kg", "result": "MET" },
-        { "conditionKey": "fixture_mass", "requiredText": "미정", "equipmentText": "최대 15 kg", "result": "UNKNOWN" } ] },
+        { "conditionKey": "sample_mass", "requiredText": "15 kg", "equipmentText": "최대 40 kg", "result": "MET" } ] },
     { "id": 32, "rank": 2, "score": 33.3, "verdict": "UNSUITABLE", "usedMockData": true,
       "equipment": { "id": 44, "externalId": "ASTRA-CAND-0044", "name": "진동시험기1", "institutionName": "다온신뢰성시험센터" },
       "reason": "시료 질량은 충족하지만 요구 주파수 상한(2000 Hz)이 장비 범위(1800 Hz)를 넘습니다.",
       "checks": [
         { "conditionKey": "frequency", "requiredText": "20~2000 Hz", "equipmentText": "5~1800 Hz", "result": "NOT_MET" },
-        { "conditionKey": "sample_mass", "requiredText": "15 kg", "equipmentText": "최대 60 kg", "result": "MET" },
-        { "conditionKey": "fixture_mass", "requiredText": "미정", "equipmentText": "최대 25 kg", "result": "UNKNOWN" } ] } ],
+        { "conditionKey": "sample_mass", "requiredText": "15 kg", "equipmentText": "최대 60 kg", "result": "MET" } ] } ],
   "disclaimer": "최종 시험 가능 여부는 기관 검토로 확정됩니다." }
 ```
 

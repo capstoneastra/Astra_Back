@@ -75,8 +75,34 @@ class ConditionPresetApiTest {
         // 시료마다 다른 값(질량)은 프리셋에 없음
         presets.forEach(p -> p.path("conditions").forEach(c ->
                 assertThat(c.path("key").asString()).isNotIn("sample_mass", "fixture_mass")));
-        // 프리셋이 없는 시험유형은 빈 배열
-        assertThat(api.get("/api/v1/test-types/HARDNESS", token).data().path("presets").isEmpty()).isTrue();
+    }
+
+    @Test
+    void 모든_시험유형에_프리셋이_3개_이상_있고_시료마다_다른_값은_없다() {
+        assertThat(testTypes.findAllOrdered()).hasSize(20).allSatisfy(type -> {
+            var presets = testTypes.getPresets(type.getCode());
+            assertThat(presets).as(type.getCode()).hasSizeGreaterThanOrEqualTo(3);
+            presets.forEach(p -> {
+                assertThat(p.conditions()).as(p.code()).isNotEmpty();
+                assertThat(p.conditions()).extracting(v -> v.key())
+                        .doesNotContain("sample_mass", "fixture_mass", "current", "accredited_required");
+            });
+        });
+    }
+
+    @Test
+    void 고정구_질량은_선택이라_모름으로_두어도_매칭할_수_있다() throws Exception {
+        Res created = api.post("/api/v1/requirements", """
+                { "testTypeCode": "VIBRATION", "title": "고정구 모름", "sampleQuantity": 1,
+                  "conditions": [
+                    { "key": "sample_mass", "value": 3, "unit": "kg", "status": "CONFIRMED" },
+                    { "key": "fixture_mass", "unit": "kg", "status": "MISSING", "note": "모름 · 기관 고정구 사용" },
+                    { "key": "frequency", "min": 10, "max": 500, "unit": "Hz", "status": "CONFIRMED" } ] }""", token);
+        assertThat(created.status()).isEqualTo(201);
+        JsonNode analysis = api.post("/api/v1/requirements/" + created.data().path("id").asLong() + "/analyze", "", token).data();
+        assertThat(analysis.path("missing").isEmpty()).isTrue();
+        assertThat(analysis.path("readyForMatching").asBoolean()).isTrue();
+        assertThat(condition(created.data(), "fixture_mass").path("note").asString()).isEqualTo("모름 · 기관 고정구 사용");
     }
 
     @Test
