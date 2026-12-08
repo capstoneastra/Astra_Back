@@ -107,7 +107,8 @@ class DemoScenarioTest {
         });
         assertThat(conditionKeys).containsExactly("sample_mass", "fixture_mass", "frequency",
                 "excitation_axis", "accredited_required");
-        assertThat(requiredKeys).containsExactly("sample_mass", "fixture_mass", "frequency");
+        // V26: 고정구 질량은 선택 (모르면 기관 고정구 사용)
+        assertThat(requiredKeys).containsExactly("sample_mass", "frequency");
         // 진동시험 장비 보유 조직: 기존 기관 3곳 + V8 기관·대학·기업 6곳
         assertThat(testType.path("institutions").size()).isEqualTo(9);
 
