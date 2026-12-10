@@ -15,9 +15,10 @@ ROOT = Path(__file__).resolve().parent.parent
 schema = (ROOT / "schema.sql").read_text(encoding="utf-8")
 
 DOMAINS = [
-    ("사용자 · 조직", ["organizations", "users", "refresh_tokens", "email_verifications", "notifications"]),
+    ("사용자 · 조직", ["organizations", "users", "refresh_tokens", "email_verifications", "password_resets", "notifications"]),
     ("장비 · 시험유형", ["equipment", "equipment_specs", "equipment_change_logs", "test_types",
-                    "equipment_test_types", "test_condition_rules", "spec_definitions", "condition_aliases", "equipment_downtimes"]),
+                    "equipment_test_types", "test_condition_rules", "test_condition_presets", "test_condition_preset_values",
+                    "spec_definitions", "condition_aliases", "equipment_downtimes"]),
     ("AI 상담 · 시험조건 · 매칭 · 자동 추진", ["chat_sessions", "chat_messages", "test_requirements",
                                       "requirement_conditions", "match_runs", "match_results",
                                       "match_condition_checks", "ai_pipeline_runs"]),
@@ -61,6 +62,8 @@ for raw in pglast.parse_sql(schema):
             ct = el.contype.name
             if ct == "CONSTR_PRIMARY":
                 pk.update(k.sval for k in el.keys)
+            elif ct == "CONSTR_FOREIGN":  # 표 단위 FK (복합키 포함): 첫 칸 기준으로 그리고 이름은 모두 표시
+                fks.append((", ".join(k.sval for k in el.fk_attrs), el.pktable.relname))
             elif ct == "CONSTR_CHECK":
                 m = re.match(r"(\w+) IN \((.*)\)", RawStream()(el.raw_expr))
                 if m:
@@ -73,13 +76,15 @@ assert {t for _, ts in DOMAINS for t in ts} == set(tables), "DOMAINS 와 schema 
 
 
 def card(t, col):
-    c = next(c for c in tables[t]["cols"] if c["name"] == col)
+    first = col.split(", ")[0]
+    c = next(c for c in tables[t]["cols"] if c["name"] == first)
+    col = first
     return "||" if (c["notnull"] or col in tables[t]["pk"]) else "|o"
 
 
 def entity(t, full=True):
     info = tables[t]
-    fk_cols = {c for c, _ in info["fks"]}
+    fk_cols = {c for cs, _ in info["fks"] for c in cs.split(", ")}
     lines = [f"    {t} {{"]
     for c in info["cols"]:
         if not full and c["name"] not in info["pk"]:

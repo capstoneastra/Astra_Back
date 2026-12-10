@@ -1,6 +1,6 @@
 -- =====================================================================
 -- ASTRA 우주항공 시험장비 공동활용 플랫폼 - 초기 DB 스키마 (PostgreSQL 16)
--- V16 까지 반영 (2026-11-20). 운영 DB 변경은 db/migration의 새 버전으로만 적용
+-- V27 까지 반영 (2026-12-10). 운영 DB 변경은 db/migration의 새 버전으로만 적용
 --
 -- 규칙
 --  * PK: BIGSERIAL id (외부 노출 코드는 별도 컬럼: external_id, request_no 등)
@@ -386,6 +386,7 @@ CREATE TABLE match_condition_checks (
     id                BIGSERIAL PRIMARY KEY,
     match_result_id   BIGINT       NOT NULL REFERENCES match_results(id) ON DELETE CASCADE,
     condition_key     VARCHAR(80)  NOT NULL,
+    label             VARCHAR(100),                  -- V21 화면에 보일 조건 이름 ('주파수 범위')
     required_text     VARCHAR(200),                  -- '20~2000 Hz'
     equipment_text    VARCHAR(200),                  -- '10~3000 Hz'
     result            VARCHAR(20)  NOT NULL CHECK (result IN ('MET','NOT_MET','UNKNOWN')),
